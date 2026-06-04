@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhD (Arts) Eligibility Checker — University of Melbourne</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Source+Sans+3:wght@300;400;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Source Sans 3', 'Helvetica Neue', Arial, sans-serif;
+      background-color: #eef0f3;
+      min-height: 100vh;
+    }
+
+    h1, h2 {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    input[type="radio"] {
+      accent-color: #1e3a5f;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    select {
+      font-family: 'Source Sans 3', sans-serif;
+      font-size: 14px;
+      color: #1a1a1a;
+      border: 1px solid #c5cad3;
+      border-radius: 4px;
+      padding: 8px 12px;
+      width: 100%;
+      max-width: 420px;
+      background: #fff;
+      cursor: pointer;
+      appearance: auto;
+    }
+
+    select:focus {
+      outline: 2px solid #1e3a5f;
+      outline-offset: 1px;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in {
+      animation: fadeSlideIn 0.35s ease-out forwards;
+    }
+
+    .radio-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      cursor: pointer;
+      font-size: 14px;
+      color: #2c2c2c;
+      line-height: 1.5;
+      padding: 3px 0;
+      user-select: none;
+    }
+
+    .radio-label:hover { color: #1e3a5f; }
+
+    .reset-btn {
+      width: 100%;
+      padding: 11px 0;
+      font-family: 'Source Sans 3', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1e3a5f;
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+      letter-spacing: 0.3px;
+    }
+
+    .reset-btn:hover { background: #e5e7eb; }
+
+    .question-block {
+      padding-bottom: 22px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid #e8eaed;
+    }
+
+    .question-block:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // ── Data ─────────────────────────────────────────────────────────────────
+
+    const QUESTIONS = [
+      {
+        id: "degree",
+        text: "What is your highest qualification?",
+        type: "radio",
+        skip: null,
+        options: [
+          { value: "honours", label: "4-year Honours degree (in a relevant discipline)" },
+          { value: "masters", label: "Master's degree (in a relevant discipline)" },
+          { value: "other",   label: "Other qualification + significant professional experience" },
+        ],
+      },
+      {
+        id: "researchComp",
+        text: "Does your degree include a research component equivalent to at least 25% of one full-time year?",
+        type: "radio",
+        skip: (ans) => ans.degree === "other",
+        options: [
+          { value: "yes", label: "Yes" },
+          { value: "no",  label: "No"  },
+        ],
+      },
+      {
+        id: "wam",
+        text: "What was your Weighted Average Mark (WAM) in your highest qualification?",
+        type: "select",
+        skip: (ans) => ans.degree === "other",
+        options: [
+          { value: "",        label: "— Please select —" },
+          { value: "75plus",  label: "75% or above"      },
+          { value: "below75", label: "Below 75%"          },
+        ],
+      },
+      {
+        id: "researchScore",
+        text: "What was your result for the research component of your degree?",
+        type: "radio",
+        skip: (ans) => ans.degree === "other",
+        options: [
+          { value: "80plus",  label: "80% or above" },
+          { value: "below80", label: "Below 80%"    },
+        ],
+      },
+      {
+        id: "supervisor",
+        text: "Have you obtained endorsement from a prospective supervisor at the University of Melbourne?",
+        type: "radio",
+        skip: null,
+        options: [
+          { value: "yes", label: "Yes"      },
+          { value: "no",  label: "Not yet"  },
+        ],
+      },
+      {
+        id: "englishBand",
+        text: "Do you satisfy the English language requirements (minimum overall Band 7 in IELTS Academic, or equivalent)?",
+        type: "radio",
+        skip: null,
+        options: [
+          { value: "yes", label: "Yes" },
+          { value: "no",  label: "No"  },
+        ],
+      },
+    ];
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    function getActiveQuestions(answers) {
+      return QUESTIONS.filter((q) => !q.skip || !q.skip(answers));
+    }
+
+    function checkEligibility(answers, activeQuestions) {
+      const allAnswered = activeQuestions.every(
+        (q) => answers[q.id] !== null && answers[q.id] !== "" && answers[q.id] !== undefined
+      );
+      if (!allAnswered) return null;
+
+      const reasons = [];
+
+      if (answers.englishBand === "no")
+        reasons.push("Does not meet the English language requirement (minimum Band 7 IELTS Academic or equivalent)");
+      if (answers.supervisor === "no")
+        reasons.push("Has not yet obtained endorsement from a prospective supervisor at the University of Melbourne");
+
+      if (answers.degree === "other") {
+        return { result: "maybe", reasons: [] };
+      }
+
+      if (answers.researchComp === "no")
+        reasons.push("Research component is less than 25% of one full-time year");
+      if (answers.wam === "below75")
+        reasons.push("Weighted Average Mark (WAM) is below 75%");
+      if (answers.researchScore === "below80")
+        reasons.push("Research component result is below 80%");
+
+      if (reasons.length === 0) return { result: "pass", reasons: [] };
+      return { result: "fail", reasons };
+    }
+
+    // ── Sub-components ────────────────────────────────────────────────────────
+
+    function QuestionBlock({ question, index, answer, onChange }) {
+      return (
+        <div className="question-block">
+          <p style={{ fontWeight: "600", marginBottom: "10px", fontSize: "15px", color: "#1a1a1a", lineHeight: "1.5" }}>
+            <span style={{ color: "#c8961e", fontWeight: "700" }}>{index}.</span>{" "}
+            {question.text}
+          </p>
+
+          {question.type === "radio" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "5px", paddingLeft: "4px" }}>
+              {question.options.map((opt) => (
+                <label key={opt.value} className="radio-label">
+                  <input
+                    type="radio"
+                    name={question.id}
+                    value={opt.value}
+                    checked={answer === opt.value}
+                    onChange={() => onChange(question.id, opt.value)}
+                  />
+                  {opt.label}
+                </label>
+              ))}
+            </div>
+          )}
+
+          {question.type === "select" && (
+            <div style={{ paddingLeft: "4px" }}>
+              <select
+                value={answer || ""}
+                onChange={(e) => onChange(question.id, e.target.value || null)}
+              >
+                {question.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function ResultPanel({ eligibility }) {
+      if (!eligibility) return null;
+
+      const { result, reasons } = eligibility;
+
+      const configs = {
+        pass: {
+          bg: "#dff2e1",
+          border: "#2d8a4e",
+          icon: "✅",
+          title: "Based on your answers, you appear to be eligible!",
+          body: (
+            <>
+              To be formally assessed for the{" "}
+              <strong>Doctor of Philosophy – Arts</strong> at the University of Melbourne,
+              you'll need to submit a complete application. You'll find all the details on our{" "}
+              <a
+                href="https://study.unimelb.edu.au/find/courses/graduate/doctor-of-philosophy-arts/how-to-apply/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: "#1e3a5f", textDecoration: "underline", fontWeight: "600" }}
+              >
+                how to apply page
+              </a>
+              .
+            </>
+          ),
+        },
+        maybe: {
+          bg: "#fff8e1",
+          border: "#c8961e",
+          icon: "⚠️",
+          title: "Your eligibility will be individually assessed.",
+          body: "Your qualification and professional experience will be assessed by the selection committee on an individual basis. We recommend contacting the Faculty of Arts before submitting a formal application.",
+        },
+        fail: {
+          bg: "#fce8e8",
+          border: "#c0392b",
+          icon: "❌",
+          title: "Based on your answers, you may not meet the entry requirements.",
+          body: null,
+        },
+      };
+
+      const cfg = configs[result];
+
+      return (
+        <div
+          className="fade-in"
+          style={{
+            background: cfg.bg,
+            borderLeft: `4px solid ${cfg.border}`,
+            borderRadius: "6px",
+            padding: "16px 20px",
+            marginBottom: "20px",
+          }}
+        >
+          <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+            <span style={{ fontSize: "20px", lineHeight: "1.4", flexShrink: 0 }}>{cfg.icon}</span>
+            <div>
+              <p style={{ fontWeight: "700", fontSize: "15px", color: "#1a1a1a", marginBottom: "6px" }}>
+                {cfg.title}
+              </p>
+
+              {cfg.body && (
+                <p style={{ fontSize: "14px", color: "#333", lineHeight: "1.6" }}>
+                  {cfg.body}
+                </p>
+              )}
+
+              {result === "fail" && reasons.length > 0 && (
+                <>
+                  <p style={{ fontSize: "14px", color: "#333", marginBottom: "6px" }}>
+                    The following criteria were not met:
+                  </p>
+                  <ul style={{ paddingLeft: "18px", fontSize: "14px", color: "#333", lineHeight: "1.7" }}>
+                    {reasons.map((r, i) => <li key={i}>{r}</li>)}
+                  </ul>
+                </>
+              )}
+
+              <p style={{ marginTop: "12px", fontSize: "12px", color: "#666", fontStyle: "italic", lineHeight: "1.5" }}>
+                Meeting these requirements does not guarantee selection. All applications are subject to competitive assessment by the Faculty of Arts.
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ── Main App ──────────────────────────────────────────────────────────────
+
+    const INITIAL_ANSWERS = {
+      degree:        null,
+      researchComp:  null,
+      wam:           null,
+      researchScore: null,
+      supervisor:    null,
+      englishBand:   null,
+    };
+
+    function App() {
+      const [answers, setAnswers] = useState(INITIAL_ANSWERS);
+
+      function handleChange(id, value) {
+        setAnswers((prev) => {
+          const next = { ...prev, [id]: value };
+          if (id === "degree") {
+            next.researchComp  = null;
+            next.wam           = null;
+            next.researchScore = null;
+          }
+          return next;
+        });
+      }
+
+      function handleReset() {
+        setAnswers(INITIAL_ANSWERS);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      const activeQuestions = getActiveQuestions(answers);
+      const eligibility     = checkEligibility(answers, activeQuestions);
+
+      let qNum = 0;
+
+      return (
+        <div style={{ minHeight: "100vh", padding: "32px 16px 48px" }}>
+          <div style={{ maxWidth: "720px", margin: "0 auto" }}>
+
+            {/* ── Header ── */}
+            <div style={{
+              background: "linear-gradient(135deg, #1e3a5f 0%, #16304f 100%)",
+              borderRadius: "8px 8px 0 0",
+              padding: "28px 36px",
+            }}>
+              <p style={{
+                color: "#c8961e",
+                fontSize: "11px",
+                fontWeight: "700",
+                letterSpacing: "1.5px",
+                textTransform: "uppercase",
+                marginBottom: "8px",
+              }}>
+                University of Melbourne · Faculty of Arts
+              </p>
+              <h1 style={{
+                color: "#ffffff",
+                fontSize: "clamp(20px, 4vw, 26px)",
+                lineHeight: "1.25",
+                marginBottom: "6px",
+              }}>
+                Doctor of Philosophy – Arts
+              </h1>
+              <p style={{ color: "#9bb8d4", fontSize: "14px" }}>
+                Entry Requirements Eligibility Checker
+              </p>
+            </div>
+
+            {/* ── Gold accent bar ── */}
+            <div style={{ height: "4px", background: "linear-gradient(90deg, #c8961e, #e8b84b)" }} />
+
+            {/* ── Body card ── */}
+            <div style={{
+              background: "#ffffff",
+              borderRadius: "0 0 8px 8px",
+              padding: "32px 36px",
+              boxShadow: "0 6px 24px rgba(0,0,0,0.09)",
+            }}>
+
+              {/* Intro */}
+              <p style={{
+                fontSize: "14px",
+                color: "#444",
+                lineHeight: "1.7",
+                marginBottom: "28px",
+                paddingLeft: "14px",
+                borderLeft: "3px solid #c8961e",
+              }}>
+                Our interactive tool is designed to help you assess your eligibility for the{" "}
+                <strong>PhD – Arts</strong> program. Answer a series of questions relating to
+                your education and professional experience and get an indication of your eligibility.
+              </p>
+
+              {/* Questions */}
+              {activeQuestions.map((q) => {
+                qNum++;
+                return (
+                  <QuestionBlock
+                    key={q.id}
+                    question={q}
+                    index={qNum}
+                    answer={answers[q.id]}
+                    onChange={handleChange}
+                  />
+                );
+              })}
+
+              {/* Result */}
+              <div style={{ marginTop: eligibility ? "24px" : "0" }}>
+                <ResultPanel eligibility={eligibility} />
+              </div>
+
+              {/* Reset */}
+              <div style={{
+                marginTop: "20px",
+                paddingTop: "20px",
+                borderTop: "1px solid #e8eaed",
+              }}>
+                <button className="reset-btn" onClick={handleReset}>
+                  Reset
+                </button>
+              </div>
+
+            </div>
+
+            {/* Footer */}
+            <p style={{
+              textAlign: "center",
+              fontSize: "12px",
+              color: "#888",
+              marginTop: "20px",
+              lineHeight: "1.6",
+            }}>
+              Based on the official{" "}
+              <a
+                href="https://study.unimelb.edu.au/find/courses/graduate/doctor-of-philosophy-arts/entry-requirements/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: "#1e3a5f" }}
+              >
+                University of Melbourne PhD – Arts entry requirements
+              </a>
+              . For indicative purposes only.
+            </p>
+
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
